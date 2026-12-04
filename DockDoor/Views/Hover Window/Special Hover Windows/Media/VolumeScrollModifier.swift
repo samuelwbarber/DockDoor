@@ -150,9 +150,6 @@ final class MediaKeyboardShortcutCoordinator {
         guard let mediaInfo = unambiguousVisibleSource() else { return false }
 
         Task { @MainActor in
-            withAnimation(animationsEnabled ? .easeInOut(duration: 0.2) : nil) {
-                mediaInfo.isPlaying.toggle()
-            }
             mediaInfo.playPause()
         }
         return true

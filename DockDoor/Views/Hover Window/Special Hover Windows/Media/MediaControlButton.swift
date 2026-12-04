@@ -33,7 +33,7 @@ struct MediaControlButton: View {
                 .fontWeight(.semibold)
                 .frame(width: buttonDimension, height: buttonDimension)
                 .contentShape(RoundedRectangle(cornerRadius: backgroundRadius, style: .continuous))
-                .symbolReplaceTransition()
+                .contentTransition(.identity)
         }
         .buttonStyle(.plain)
         .help(label)

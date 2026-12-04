@@ -34,8 +34,7 @@ final class MediaRemoteService: ObservableObject {
     private var seekBase: (position: TimeInterval, date: Date, rate: Double)?
 
     /// After we issue a play/pause, the feed emits a few events still carrying the previous state.
-    /// We record the state we asked for and ignore contradicting reports until the feed confirms it
-    /// (or `seekDebounceInterval` lapses).
+    /// Keep the requested state during the settling interval.
     private var playbackIntent: (isPlaying: Bool, date: Date)?
 
     private var resyncWork: DispatchWorkItem?
@@ -129,6 +128,7 @@ final class MediaRemoteService: ObservableObject {
         seekBase = (position: interpolatedElapsedTime, date: now, rate: rate)
         isPlaying = targetIsPlaying
         playbackRate = rate
+        trackInfoDidChange.send()
         resyncTrackInfo()
     }
 
@@ -136,14 +136,17 @@ final class MediaRemoteService: ObservableObject {
     /// player's real position promptly, instead of waiting for it to emit a state-change event.
     private func resyncTrackInfo() {
         resyncWork?.cancel()
+        let intentDate = playbackIntent?.date
         let work = DispatchWorkItem { [weak self] in
             self?.controller.getTrackInfo { [weak self] info in
-                guard let info else { return }
-                self?.handleTrackInfo(info)
+                DispatchQueue.main.async {
+                    guard let self, let info, playbackIntent?.date == intentDate else { return }
+                    handleTrackInfo(info)
+                }
             }
         }
         resyncWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seekDebounceInterval, execute: work)
     }
 
     func nextTrack() {
@@ -183,18 +186,17 @@ final class MediaRemoteService: ObservableObject {
         let incomingDuration = (payload.durationMicros ?? 0) / 1_000_000.0
         let incomingElapsed = payload.currentElapsedTime ?? 0
 
-        // While a play/pause we issued is settling, ignore reports that contradict it; accept and
-        // clear the intent once the feed confirms it (or the window lapses).
+        let sameSource = payload.bundleIdentifier == activeBundleIdentifier
+        // A matching event can be followed by an older, contradictory one from the same player.
         if let intent = playbackIntent {
-            if incomingIsPlaying == intent.isPlaying || Date().timeIntervalSince(intent.date) >= seekDebounceInterval {
-                playbackIntent = nil
-            } else {
-                incomingIsPlaying = isPlaying
+            if sameSource, Date().timeIntervalSince(intent.date) < seekDebounceInterval {
+                incomingIsPlaying = intent.isPlaying
                 incomingRate = playbackRate
+            } else {
+                playbackIntent = nil
             }
         }
 
-        let sameSource = payload.bundleIdentifier == activeBundleIdentifier
         let sameTrack = sameSource && payload.title == title && payload.artist == artist
 
         // Manage the local position base across transitions. While paused, hold the pre-pause
@@ -232,7 +234,7 @@ final class MediaRemoteService: ObservableObject {
             payload.applicationName != activeAppName ||
             payload.bundleIdentifier != activeBundleIdentifier ||
             incomingDuration != duration ||
-            incomingRate != playbackRate ||
+            incomingIsPlaying != isPlaying || incomingRate != playbackRate ||
             resolvedArtwork !== artwork
 
         if metadataChanged {
@@ -245,9 +247,6 @@ final class MediaRemoteService: ObservableObject {
             isPlaying = incomingIsPlaying
             duration = incomingDuration
             artwork = resolvedArtwork
-        } else if incomingRate != playbackRate {
-            playbackRate = incomingRate
-            isPlaying = incomingIsPlaying
         }
 
         if !shouldIgnorePosition {

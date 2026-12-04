@@ -109,12 +109,4 @@ extension View {
         }
     }
 
-    @ViewBuilder
-    func symbolReplaceTransition() -> some View {
-        if #available(macOS 14.0, *) {
-            contentTransition(.symbolEffect(.replace))
-        } else {
-            self
-        }
-    }
 }

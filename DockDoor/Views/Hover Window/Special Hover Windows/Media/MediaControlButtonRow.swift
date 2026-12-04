@@ -9,8 +9,6 @@ struct MediaControlButtonRow: View {
     var isExpanded: Bool = false
     var showingLyrics: Bool = false
 
-    @AnimationsEnabled var showAnimations
-
     var body: some View {
         HStack(spacing: spacing) {
             MediaControlButton(
@@ -23,15 +21,9 @@ struct MediaControlButtonRow: View {
             MediaControlButton(
                 systemName: mediaInfo.isPlaying ? "pause.fill" : "play.fill",
                 isTitle: true,
-                action: {
-                    withAnimation(showAnimations ? .easeInOut(duration: 0.2) : nil) {
-                        mediaInfo.isPlaying.toggle()
-                    }
-                    mediaInfo.playPause()
-                },
+                action: { mediaInfo.playPause() },
                 buttonDimension: buttonDimension(isMain: true)
             )
-            .animation(showAnimations ? .easeInOut(duration: 0.15) : nil, value: mediaInfo.isPlaying)
 
             MediaControlButton(
                 systemName: "forward.fill",

@@ -126,7 +126,7 @@ final class MediaInfo: ObservableObject {
     @Published var artist: String = ""
     @Published var album: String = ""
     @Published var artwork: NSImage?
-    @Published var isPlaying: Bool = false
+    @Published private(set) var isPlaying: Bool = false
     @Published var currentTime: TimeInterval = 0
     @Published var duration: TimeInterval = 0
     @Published var appName: String = ""
@@ -156,6 +156,8 @@ final class MediaInfo: ObservableObject {
     private var currentApp: String = ""
     var updateTimer: Timer?
     private var activeViewCount: Int = 0
+    private var activeMediaRead: UUID?
+    private var playbackCommandTask: Task<Void, Never>?
 
     // MARK: - Lyrics Timer
 
@@ -302,9 +304,45 @@ final class MediaInfo: ObservableObject {
     func playPause() {
         if isUsingMediaRemote {
             MediaRemoteService.shared.togglePlayPause()
-        } else {
-            executeMediaCommand("playpause")
+            return
         }
+
+        activeMediaRead = nil
+        let previousState = isPlaying
+        isPlaying.toggle()
+        guard playbackCommandTask == nil else { return }
+        playbackCommandTask = Task { await applyRequestedPlayback(previousState: previousState) }
+    }
+
+    private func applyRequestedPlayback(previousState: Bool) async {
+        var confirmedState = previousState
+        while !isUsingMediaRemote {
+            let target = isPlaying
+            let app = currentApp == appleMusicAppIdentifier ? "Music" : "Spotify"
+            // Some players acknowledge the Apple event before updating their reported state.
+            let script = """
+            tell application "\(app)"
+                if it is not running then return "not_running"
+                \(target ? "play" : "pause")
+                repeat 10 times
+                    if ((player state is playing) is \(target ? "true" : "false")) then exit repeat
+                    delay 0.08
+                end repeat
+                return player state as text
+            end tell
+            """
+            let reported = await OSAScriptRunner.run(script)
+            guard !isUsingMediaRemote else { break }
+            if let reported, ["playing", "paused", "stopped", "not_running"].contains(reported) {
+                confirmedState = reported == "playing"
+            }
+            // A second click while the command was in flight supersedes its target.
+            guard target == isPlaying else { continue }
+            if isPlaying != confirmedState { isPlaying = confirmedState }
+            break
+        }
+        playbackCommandTask = nil
+        await fetchMediaData()
     }
 
     func nextTrack() {
@@ -646,10 +684,19 @@ final class MediaInfo: ObservableObject {
     }
 
     private func fetchMediaData() async {
-        guard !currentApp.isEmpty, activeViewCount > 0 else { return }
-
-        let script = buildMediaInfoScript()
-        await executeAppleScript(script)
+        guard !currentApp.isEmpty, activeViewCount > 0, !isUsingMediaRemote, playbackCommandTask == nil else { return }
+        guard activeMediaRead == nil else { return }
+        let readID = UUID()
+        activeMediaRead = readID
+        let resultString = await OSAScriptRunner.run(buildMediaInfoScript())
+        guard activeMediaRead == readID else { return }
+        activeMediaRead = nil
+        guard !isUsingMediaRemote, activeViewCount > 0, let resultString else { return }
+        if resultString == "not_running" {
+            clearMediaInfo()
+        } else if resultString != "error" {
+            parseMediaInfo(from: resultString)
+        }
     }
 
     private func executeMediaCommand(_ command: String, delay: UInt64 = 250_000_000) {
@@ -660,21 +707,6 @@ final class MediaInfo: ObservableObject {
             try? await Task.sleep(nanoseconds: delay)
             await fetchMediaData()
         }
-    }
-
-    private func executeAppleScript(_ script: String) async {
-        guard let resultString = await OSAScriptRunner.run(script) else { return }
-
-        if resultString == "not_running" {
-            clearMediaInfo()
-            return
-        }
-
-        if resultString == "error" {
-            return
-        }
-
-        parseMediaInfo(from: resultString)
     }
 
     private func parseMediaInfo(from resultString: String) {
