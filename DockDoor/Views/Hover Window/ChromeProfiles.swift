@@ -127,9 +127,6 @@ struct ChromeProfileLauncher: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("New Chrome window", comment: "Heading for Chrome profile launch buttons")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
             if profiles.isEmpty {
                 Button("Choose Chrome folder…", action: ChromeProfile.importCatalog)
                     .buttonStyle(.borderless)

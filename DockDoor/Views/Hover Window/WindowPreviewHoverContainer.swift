@@ -150,7 +150,7 @@ struct WindowPreviewHoverContainer: View {
         self.hasScreenRecordingPermission = hasScreenRecordingPermission
         let isDockHover = !mockPreviewActive && dockItemElement != nil && dockPosition != .cmdTab && !windowSwitcherCoordinator.windowSwitcherActive
         let bundleID = windowSwitcherCoordinator.windows.first?.app.bundleIdentifier
-        chromeProfiles = isDockHover && bundleID == ChromeProfile.bundleID ? ChromeProfile.installed() : nil
+        chromeProfiles = isDockHover && windowSwitcherCoordinator.showsChromeProfiles ? ChromeProfile.installed() : nil
         slackWorkspaces = isDockHover && bundleID == SlackWorkspace.bundleID ? SlackWorkspace.installed() : []
     }
 
@@ -360,8 +360,10 @@ struct WindowPreviewHoverContainer: View {
         }
         .if(chromeProfiles != nil) { grid in
             HStack(spacing: 0) {
-                grid
-                Divider().fixedSize(horizontal: false, vertical: true)
+                if !previewStateCoordinator.windows.isEmpty {
+                    grid
+                    Divider().fixedSize(horizontal: false, vertical: true)
+                }
                 ChromeProfileLauncher(profiles: chromeProfiles ?? [], maxHeight: min(230, bestGuessMonitor.visibleFrame.height * 0.6))
                     .fixedSize(horizontal: true, vertical: false)
             }

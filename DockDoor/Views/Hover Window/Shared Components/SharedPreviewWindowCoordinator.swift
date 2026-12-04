@@ -298,6 +298,7 @@ final class SharedPreviewWindowCoordinator: NSPanel {
         contentView = nil
         appName = ""
         currentlyDisplayedPID = nil
+        windowSwitcherCoordinator.showsChromeProfiles = false
         mouseIsWithinPreviewWindow = false
         anchoredDockItem = nil
         panelAnchor = nil
@@ -786,7 +787,9 @@ final class SharedPreviewWindowCoordinator: NSPanel {
             filters: Defaults[.widgetAppFilters]
         )
 
-        if let bundleId = bundleIdentifier, !widgetsAreFiltered {
+        let showsChromeProfiles = bundleIdentifier == ChromeProfile.bundleID && dockItemElement != nil &&
+            dockPositionOverride == nil && centeredHoverWindowState == nil
+        if let bundleId = bundleIdentifier, !widgetsAreFiltered, !(showsChromeProfiles && windows.isEmpty) {
             let actualAppContentType = getEmbeddedContentType(for: bundleId)
 
             switch actualAppContentType {
@@ -836,7 +839,9 @@ final class SharedPreviewWindowCoordinator: NSPanel {
         }
 
         if let dockItemElement {
-            let newPID = windows.first?.app.processIdentifier ?? (try? dockItemElement.pid())
+            let newPID = windows.first?.app.processIdentifier ?? (showsChromeProfiles
+                ? NSRunningApplication.runningApplications(withBundleIdentifier: ChromeProfile.bundleID).first?.processIdentifier
+                : try? dockItemElement.pid())
             if newPID != currentlyDisplayedPID {
                 anchoredDockItem = nil
             } else if anchoredDockItem?.element == dockItemElement, isVisible {
@@ -851,6 +856,7 @@ final class SharedPreviewWindowCoordinator: NSPanel {
             }
         }
 
+        windowSwitcherCoordinator.showsChromeProfiles = showsChromeProfiles && !useBigStandaloneViewInstead
         if useBigStandaloneViewInstead, let viewToShow = viewForBigStandalone {
             performShowView(viewToShow, mouseLocation: mouseLocation, mouseScreen: screen, dockItemElement: dockItemElement, dockIconRect: dockIconRect, dockPositionOverride: dockPositionOverride, dockItemFrameOverride: dockItemFrameOverride)
         } else {
@@ -887,7 +893,7 @@ final class SharedPreviewWindowCoordinator: NSPanel {
                                    dockItemFrameOverride: CGRect? = nil,
                                    renderStartTime: CFAbsoluteTime? = nil)
     {
-        guard !windows.isEmpty else { return }
+        guard !windows.isEmpty || windowSwitcherCoordinator.showsChromeProfiles else { return }
 
         let shouldCenterOnScreen = centeredHoverWindowState != .none
 
@@ -1070,6 +1076,7 @@ final class SharedPreviewWindowCoordinator: NSPanel {
                 let activeDockPosition = DockUtils.getDockPosition()
                 appName = folderName
                 currentlyDisplayedPID = nil
+                windowSwitcherCoordinator.showsChromeProfiles = false
                 onWindowTap = nil
                 hideFullPreviewWindow()
                 searchWindow?.hideSearch()
@@ -1134,7 +1141,9 @@ final class SharedPreviewWindowCoordinator: NSPanel {
 
         pendingShowWorkItem?.cancel()
         let pendingShowID = UUID()
-        pendingShow = (pendingShowID, windows.first?.app.processIdentifier, nil)
+        let pendingPID = windows.first?.app.processIdentifier ?? (bundleIdentifier == ChromeProfile.bundleID
+            ? NSRunningApplication.runningApplications(withBundleIdentifier: ChromeProfile.bundleID).first?.processIdentifier : nil)
+        pendingShow = (pendingShowID, pendingPID, nil)
         let workItem = DispatchWorkItem { [weak self, renderStartTime] in
             guard let self else { return }
 

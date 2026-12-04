@@ -130,6 +130,10 @@ final class DockObserver {
             (isMediaApp(bundleId) && Defaults[.enableMediaWidget])
     }
 
+    @MainActor private static func canPreviewWithoutWindows(_ bundleID: String?) -> Bool {
+        bundleID == ChromeProfile.bundleID || (Defaults[.showSpecialAppControls] && isSpecialControlsApp(bundleID))
+    }
+
     init(previewCoordinator: SharedPreviewWindowCoordinator) {
         self.previewCoordinator = previewCoordinator
         DockObserver.activeInstance = self
@@ -457,12 +461,12 @@ final class DockObserver {
         let currentAppPID = currentApp.processIdentifier
         let currentAppBundleId = currentApp.bundleIdentifier
 
-        if cachedWindows.isEmpty, Defaults[.showWindowlessAppsInDockPreview] {
+        if cachedWindows.isEmpty, currentAppBundleId != ChromeProfile.bundleID, Defaults[.showWindowlessAppsInDockPreview] {
             cachedWindows = [WindowInfo.windowlessEntry(for: currentApp)]
         }
 
         let shouldShowCachedPreview = !cachedWindows.isEmpty ||
-            (Self.isSpecialControlsApp(currentApp.bundleIdentifier) && Defaults[.showSpecialAppControls])
+            Self.canPreviewWithoutWindows(currentAppBundleId)
 
         if shouldShowCachedPreview {
             previewCoordinator.showWindow(
@@ -516,11 +520,7 @@ final class DockObserver {
                     let dockPosition = DockUtils.getDockPosition()
                     guard let monitor = screenOrigin.screen() else { return }
 
-                    if freshWindows.isEmpty {
-                        if !Self.isSpecialControlsApp(currentAppBundleId) || !Defaults[.showSpecialAppControls] {
-                            return
-                        }
-                    }
+                    if freshWindows.isEmpty, !Self.canPreviewWithoutWindows(currentAppBundleId) { return }
 
                     let didMerge = previewCoordinator.mergeWindowsIfNeeded(
                         currentAppPID,
@@ -1007,6 +1007,9 @@ final class DockObserver {
     }
 
     private func canShowSpecialPreview(forNotRunningBundleIdentifier bundleIdentifier: String) -> Bool {
+        if bundleIdentifier == ChromeProfile.bundleID {
+            return !WindowUtil.matchesAppFilters(bundleIdentifier: bundleIdentifier, appName: "Google Chrome", filters: Defaults[.appNameFilters])
+        }
         guard Defaults[.showSpecialAppControls] else { return false }
 
         let isCalendar = bundleIdentifier == calendarAppIdentifier && Defaults[.enableCalendarWidget]
@@ -1186,7 +1189,7 @@ final class DockObserver {
                 )
             } catch {
                 // If we can't get windows, still show the preview for special apps if enabled
-                if Self.isSpecialControlsApp(app.bundleIdentifier), Defaults[.showSpecialAppControls] {
+                if Self.canPreviewWithoutWindows(app.bundleIdentifier) {
                     let mouseScreen = NSScreen.screenFromQuartzPoint(currentMouseLocation)
                     let convertedMouseLocation = DockObserver.nsPointFromCGPoint(currentMouseLocation, forScreen: mouseScreen)
 

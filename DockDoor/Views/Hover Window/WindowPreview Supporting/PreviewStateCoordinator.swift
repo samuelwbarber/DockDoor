@@ -37,6 +37,7 @@ class PreviewStateCoordinator: ObservableObject {
 
     // MARK: - UI State
 
+    var showsChromeProfiles = false
     var hasMovedSinceOpen: Bool = false
     var initialHoverLocation: CGPoint?
     var fullWindowPreviewActive: Bool = false
@@ -194,6 +195,7 @@ class PreviewStateCoordinator: ObservableObject {
     func mergeWindows(_ freshWindows: [WindowInfo], dockPosition: DockPosition, bestGuessMonitor: NSScreen) {
         guard !windows.isEmpty else {
             setWindows(freshWindows, dockPosition: dockPosition, bestGuessMonitor: bestGuessMonitor)
+            if showsChromeProfiles, !freshWindows.isEmpty { onFrameRefreshNeeded?() }
             return
         }
 
@@ -250,7 +252,10 @@ class PreviewStateCoordinator: ObservableObject {
 
     @MainActor
     func applyCacheChanges(removed: [WindowInfo], added: [WindowInfo], updated: [WindowInfo]) {
-        guard !windows.isEmpty else { return }
+        guard !windows.isEmpty else {
+            if showsChromeProfiles { addWindows(added) }
+            return
+        }
 
         if !updated.isEmpty {
             var merged = windows
@@ -283,7 +288,7 @@ class PreviewStateCoordinator: ObservableObject {
         let oldCurrIndex = currIndex
         windows.remove(at: indexToRemove)
 
-        if windows.isEmpty {
+        if windows.isEmpty, !showsChromeProfiles {
             currIndex = -1
             SharedPreviewWindowCoordinator.activeInstance?.hideWindow()
             return
@@ -324,7 +329,8 @@ class PreviewStateCoordinator: ObservableObject {
             gated = newWindowsToAdd
         } else {
             // Dock previews are single-app: gate by the displayed PID to avoid cross-app injection.
-            guard let currentPid = windows.first?.app.processIdentifier else { return }
+            let launcherPID = showsChromeProfiles ? SharedPreviewWindowCoordinator.activeInstance?.currentlyDisplayedPID : nil
+            guard let currentPid = windows.first?.app.processIdentifier ?? launcherPID else { return }
             gated = newWindowsToAdd.filter { $0.app.processIdentifier == currentPid }
         }
 
