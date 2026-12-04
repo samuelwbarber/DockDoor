@@ -406,6 +406,7 @@ class PreviewStateCoordinator: ObservableObject {
             Defaults[.dockPreviewCompactThreshold]
         }
         let wouldUseCompactMode = Defaults[.disableImagePreview]
+            || (!isMockPreviewActive && !WindowUtil.hasScreenRecordingPermission())
             || (compactThreshold > 0 && windows.count >= compactThreshold)
 
         if Defaults[.allowDynamicImageSizing], !wouldUseCompactMode {
