@@ -60,6 +60,7 @@ struct WindowPreviewHoverContainer: View {
     let embeddedContentType: EmbeddedContentType
     let hasScreenRecordingPermission: Bool
     private let chromeProfiles: [ChromeProfile]?
+    private let slackWorkspaces: [SlackWorkspace]
 
     @ObservedObject var previewStateCoordinator: PreviewStateCoordinator
 
@@ -147,13 +148,10 @@ struct WindowPreviewHoverContainer: View {
         self.updateAvailable = updateAvailable
         self.embeddedContentType = embeddedContentType
         self.hasScreenRecordingPermission = hasScreenRecordingPermission
-        if !mockPreviewActive, dockItemElement != nil, dockPosition != .cmdTab, !windowSwitcherCoordinator.windowSwitcherActive,
-           windowSwitcherCoordinator.windows.first?.app.bundleIdentifier == ChromeProfile.bundleID
-        {
-            chromeProfiles = ChromeProfile.installed()
-        } else {
-            chromeProfiles = nil
-        }
+        let isDockHover = !mockPreviewActive && dockItemElement != nil && dockPosition != .cmdTab && !windowSwitcherCoordinator.windowSwitcherActive
+        let bundleID = windowSwitcherCoordinator.windows.first?.app.bundleIdentifier
+        chromeProfiles = isDockHover && bundleID == ChromeProfile.bundleID ? ChromeProfile.installed() : nil
+        slackWorkspaces = isDockHover && bundleID == SlackWorkspace.bundleID ? SlackWorkspace.installed() : []
     }
 
     private var minimumEmbeddedWidth: CGFloat {
@@ -351,6 +349,13 @@ struct WindowPreviewHoverContainer: View {
             currentDimensionsMapForPreviews: calculatedDimensionsMap
         )
         .fadeOnEdges(axis: scrollAxis == .horizontal ? .horizontal : .vertical, fadeLength: 20, disableLeading: dynamicFadeEnabled && !scrolledFromStart)
+        .if(!slackWorkspaces.isEmpty) { grid in
+            HStack(spacing: 0) {
+                SlackWorkspaceLauncher(workspaces: slackWorkspaces, maxHeight: bestGuessMonitor.visibleFrame.height * 0.6)
+                Divider().fixedSize(horizontal: false, vertical: true)
+                grid
+            }
+        }
         .if(chromeProfiles != nil) { grid in
             HStack(spacing: 0) {
                 grid
