@@ -13,6 +13,10 @@ actor ProtonVPNClient {
 
         var flag: String? {
             guard connection == .connected, let country else { return nil }
+            return Self.flag(for: country, server: server)
+        }
+
+        static func flag(for country: String, server: String? = nil) -> String? {
             let regions = Locale.Region.isoRegions
             let serverCode = server.map { String($0.prefix(2)) }
             // Proton uses UK in server names. Regional indicator flags use GB.
@@ -28,8 +32,16 @@ actor ProtonVPNClient {
         }
     }
 
-    enum Action {
+    enum Action: Equatable {
         case connect, disconnect, country(String)
+
+        func isConfirmed(by status: Status) -> Bool {
+            switch self {
+            case .connect: return status.connection == .connected
+            case .disconnect: return status.connection == .disconnected
+            case let .country(name): return status.connection == .connected && status.country == name
+            }
+        }
     }
 
     private let network = SCDynamicStoreCreate(nil, "DockDoor Proton VPN status" as CFString, nil, nil)
@@ -96,14 +108,16 @@ actor ProtonVPNClient {
         return status
     }
 
-    func openApp() async throws {
+    func openApp(activate: Bool = true) async throws {
         guard let applicationURL else { throw CocoaError(.fileNoSuchFile) }
-        _ = try await NSWorkspace.shared.openApplication(at: applicationURL, configuration: NSWorkspace.OpenConfiguration())
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = activate
+        _ = try await NSWorkspace.shared.openApplication(at: applicationURL, configuration: configuration)
     }
 
     private func actionWindow() async throws -> AXUIElement {
         if let window = mainWindow() { return window }
-        try await openApp()
+        try await openApp(activate: false)
         for _ in 0..<25 {
             try await Task.sleep(nanoseconds: 160_000_000)
             if let window = mainWindow() { return window }
@@ -186,7 +200,8 @@ final class ProtonVPNConnections: ObservableObject {
     private static let historyKey = "protonVPNRecentCountries"
     @Published private(set) var status = ProtonVPNClient.Status()
     @Published private(set) var recent = UserDefaults.standard.stringArray(forKey: historyKey) ?? []
-    @Published private(set) var busy = false
+    @Published private(set) var pending: ProtonVPNClient.Action?
+    private var requestGeneration = 0
     @Published var error: String?
     private var store: SCDynamicStore?
     private var update: Task<Void, Never>?
@@ -217,8 +232,14 @@ final class ProtonVPNConnections: ObservableObject {
     }
 
     func refresh() async {
+        guard pending == nil else { return }
+        let generation = requestGeneration
         let next = await ProtonVPNClient.shared.status()
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, pending == nil, generation == requestGeneration else { return }
+        apply(next)
+    }
+
+    private func apply(_ next: ProtonVPNClient.Status) {
         if next != status { status = next }
         if let name = next.country, !name.isEmpty, recent.first != name {
             recent = Array(([name] + recent.filter { $0 != name }).prefix(5))
@@ -227,14 +248,32 @@ final class ProtonVPNConnections: ObservableObject {
     }
 
     func perform(_ action: ProtonVPNClient.Action) {
-        guard !busy else { return }
-        busy = true
+        guard pending == nil, !action.isConfirmed(by: status) else { return }
+        requestGeneration += 1
+        pending = action
         error = nil
         Task {
-            defer { busy = false }
-            do { try await ProtonVPNClient.shared.perform(action) }
-            catch { self.error = error.localizedDescription }
-            await refresh()
+            defer { pending = nil }
+            do {
+                try await ProtonVPNClient.shared.perform(action)
+                let deadline = ContinuousClock.now + .seconds(40)
+                while true {
+                    let next = await ProtonVPNClient.shared.status()
+                    if action.isConfirmed(by: next) {
+                        apply(next)
+                        return
+                    }
+                    if ContinuousClock.now >= deadline {
+                        apply(next)
+                        error = String(localized: "Proton VPN hasn’t confirmed the change yet.", comment: "VPN connection change timed out")
+                        return
+                    }
+                    try await Task.sleep(nanoseconds: 350_000_000)
+                }
+            } catch {
+                apply(await ProtonVPNClient.shared.status())
+                self.error = error.localizedDescription
+            }
         }
     }
 }
@@ -247,93 +286,156 @@ struct ProtonVPNControls: View {
     @ObservedObject private var model = ProtonVPNConnections.shared
     @State private var hoveredCountry: String?
 
-    private var connected: Bool { model.status.connection == .connected }
-    private var transitioning: Bool { model.status.connection == .connecting || model.status.connection == .disconnecting }
-    private var stateTitle: LocalizedStringKey {
-        switch model.status.connection {
-        case .connected: "Connected"
-        case .connecting: "Connecting…"
-        case .disconnecting: "Disconnecting…"
-        case .disconnected: "Disconnected"
-        default: "Status unavailable"
+    @State private var sessionOrder: [String] = []
+
+    private var countries: [String] {
+        sessionOrder.filter(model.recent.contains) + model.recent.filter { !sessionOrder.contains($0) }
+    }
+
+    private var country: String? {
+        if case let .country(name) = model.pending { return name }
+        return model.status.country
+    }
+
+    private var connection: SCNetworkConnectionStatus {
+        switch model.pending {
+        case .disconnect: return .disconnecting
+        case .connect, .country: return .connecting
+        case nil: return model.status.connection
         }
+    }
+
+    private var changing: Bool { connection == .connecting || connection == .disconnecting }
+    private var statusText: LocalizedStringKey {
+        switch connection {
+        case .connected: return "Connected"
+        case .connecting: return "Connecting…"
+        case .disconnecting: return "Disconnecting…"
+        case .disconnected: return "Disconnected"
+        default: return "Status unavailable"
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 9) {
+            Group {
+                if let country, let flag = (country == model.status.country ? model.status.flag : nil) ?? ProtonVPNClient.Status.flag(for: country) {
+                    Text(verbatim: flag).font(.system(size: 26))
+                } else {
+                    Image(systemName: "shield").font(.title2).foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 34, height: 34)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: country ?? appName).font(.headline).lineLimit(1)
+                HStack(spacing: 5) {
+                    if changing {
+                        ProgressView().controlSize(.mini).accessibilityHidden(true)
+                    } else {
+                        Circle().fill(connection == .connected ? Color.green : .secondary)
+                            .frame(width: 6, height: 6).accessibilityHidden(true)
+                    }
+                    Text(statusText)
+                    if connection == .connected, let server = model.status.server {
+                        Text(verbatim: "· " + server)
+                    }
+                }
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Button {
+                Task {
+                    do { try await ProtonVPNClient.shared.openApp() }
+                    catch { model.error = error.localizedDescription }
+                }
+            } label: {
+                Image(systemName: "arrow.up.forward.app").frame(width: 22, height: 24)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(Text("Open Proton VPN"))
+            .help(Text("Open Proton VPN"))
+        }
+    }
+
+    private func recentRow(_ name: String) -> some View {
+        let selected = connection == .connected && model.status.country == name
+        let pending = model.pending == .country(name)
+        return Button { model.perform(.country(name)) } label: {
+            HStack(spacing: 9) {
+                if let flag = ProtonVPNClient.Status.flag(for: name) {
+                    Text(verbatim: flag).accessibilityHidden(true)
+                } else {
+                    Image(systemName: "globe").accessibilityHidden(true)
+                }
+                Text(verbatim: name).lineLimit(1)
+                Spacer()
+                if pending {
+                    ProgressView().controlSize(.small)
+                } else if selected {
+                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Color.accentColor)
+                }
+            }
+            .padding(.horizontal, 8).frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 6).fill(
+                pending ? Color.accentColor.opacity(0.14) : Color.primary.opacity(hoveredCountry == name && !changing ? 0.08 : 0)
+            ))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(changing || selected)
+        .onHover { inside in
+            if inside { hoveredCountry = name } else if hoveredCountry == name { hoveredCountry = nil }
+        }
+        .accessibilityLabel(Text("Connect to \(name)"))
+        .accessibilityValue(pending ? Text("Connecting…") : selected ? Text("Connected") : Text(""))
     }
 
     var body: some View {
         BaseHoverContainer(bestGuessMonitor: screen, content: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Circle().fill(connected ? Color.green : .secondary).frame(width: 7, height: 7)
-                    Text(stateTitle).foregroundStyle(.secondary)
-                    Spacer()
-                    Button {
-                        Task {
-                            do { try await ProtonVPNClient.shared.openApp() }
-                            catch { model.error = error.localizedDescription }
+            VStack(alignment: .leading, spacing: 9) {
+                header
+                Button { model.perform(model.status.connection == .connected ? .disconnect : .connect) } label: {
+                    Group {
+                        if model.status.connection == .connected {
+                            Label("Disconnect", systemImage: "power")
+                        } else {
+                            Label("Quick Connect", systemImage: "bolt.fill")
                         }
-                    } label: { Image(systemName: "arrow.up.forward.app") }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(Text("Open Proton VPN"))
-                    .help(Text("Open Proton VPN"))
-                }
-                if let country = model.status.country {
-                    HStack(alignment: .firstTextBaseline) {
-                        HStack(spacing: 6) {
-                            if let flag = model.status.flag {
-                                Text(verbatim: flag).font(.system(size: 18)).accessibilityHidden(true)
-                            }
-                            Text(verbatim: country).font(.headline)
-                        }
-                        Spacer()
-                        if let server = model.status.server { Text(verbatim: server).font(.caption).foregroundStyle(.secondary) }
                     }
-                }
-                Button { model.perform(connected ? .disconnect : .connect) } label: {
-                    Text(connected ? LocalizedStringKey("Disconnect") : LocalizedStringKey("Quick Connect"))
-                        .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
-                .disabled(model.busy || transitioning)
-                if !model.recent.isEmpty {
+                .disabled(changing)
+                if !countries.isEmpty {
                     Divider()
-                    Text("Recents").font(.caption).foregroundStyle(.secondary)
-                    VStack(spacing: 1) {
-                        ForEach(model.recent, id: \.self) { country in
-                            Button { model.perform(.country(country)) } label: {
-                                HStack {
-                                    Text(verbatim: country)
-                                    Spacer()
-                                    if model.status.country == country { Image(systemName: "checkmark").font(.caption) }
-                                }
-                                .padding(.horizontal, 6).frame(height: 25)
-                                .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(hoveredCountry == country ? 0.1 : 0)))
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(model.busy || transitioning || model.status.country == country)
-                            .onHover { hovered in hoveredCountry = hovered ? country : nil }
-                            .accessibilityLabel(Text("Connect to \(country)"))
-                        }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Recents").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                            .padding(.leading, 8)
+                        ForEach(countries, id: \.self) { recentRow($0) }
                     }
                 }
                 if let error = model.error { Text(verbatim: error).font(.caption).foregroundStyle(.secondary) }
             }
             .padding(12)
-            .frame(width: 216)
+            .frame(width: 244)
             .overlay {
                 WindowDismissalContainer(appName: appName, bestGuessMonitor: screen, dockPosition: dockPosition,
                                          dockItemElement: dockItem, minimizeAllWindowsCallback: { _ in })
                     .allowsHitTesting(false)
             }
         }, isWidget: true, backgroundAppearance: .resolve())
+        .onAppear { sessionOrder = model.recent }
         .task {
             while !Task.isCancelled {
                 await model.refresh()
                 do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { break }
             }
         }
-        .onChange(of: model.recent) { _ in refreshSize() }
-        .onChange(of: model.status.country) { _ in refreshSize() }
+        .onChange(of: model.recent) { _ in
+            sessionOrder = countries
+            refreshSize()
+        }
         .onChange(of: model.error) { _ in refreshSize() }
     }
 
