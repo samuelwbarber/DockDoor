@@ -74,6 +74,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         MediaRemoteService.shared.activate()
         ScreenReservations.shared.start()
+        ProtonVPNConnections.shared.start()
 
         if !Defaults[.launched] {
             handleFirstTimeLaunch()

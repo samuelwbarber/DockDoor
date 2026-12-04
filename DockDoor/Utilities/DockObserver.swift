@@ -130,8 +130,13 @@ final class DockObserver {
             (isMediaApp(bundleId) && Defaults[.enableMediaWidget])
     }
 
+    private static func showsProtonControls(_ bundleID: String?) -> Bool {
+        bundleID == ProtonVPNClient.bundleID &&
+            !WindowUtil.matchesAppFilters(bundleIdentifier: bundleID, appName: "Proton VPN", filters: Defaults[.widgetAppFilters])
+    }
+
     @MainActor private static func canPreviewWithoutWindows(_ bundleID: String?) -> Bool {
-        bundleID == ChromeProfile.bundleID || (Defaults[.showSpecialAppControls] && isSpecialControlsApp(bundleID))
+        bundleID == ChromeProfile.bundleID || showsProtonControls(bundleID) || (Defaults[.showSpecialAppControls] && isSpecialControlsApp(bundleID))
     }
 
     init(previewCoordinator: SharedPreviewWindowCoordinator) {
@@ -483,6 +488,8 @@ final class DockObserver {
             )
             previousStatus = .success(currentApp)
         }
+
+        if Self.showsProtonControls(currentAppBundleId) { return }
 
         Task.detached { [weak self] in
             guard let self else { return }
@@ -1009,6 +1016,9 @@ final class DockObserver {
     private func canShowSpecialPreview(forNotRunningBundleIdentifier bundleIdentifier: String) -> Bool {
         if bundleIdentifier == ChromeProfile.bundleID {
             return !WindowUtil.matchesAppFilters(bundleIdentifier: bundleIdentifier, appName: "Google Chrome", filters: Defaults[.appNameFilters])
+        }
+        if Self.showsProtonControls(bundleIdentifier) {
+            return !WindowUtil.matchesAppFilters(bundleIdentifier: bundleIdentifier, appName: "Proton VPN", filters: Defaults[.appNameFilters])
         }
         guard Defaults[.showSpecialAppControls] else { return false }
 

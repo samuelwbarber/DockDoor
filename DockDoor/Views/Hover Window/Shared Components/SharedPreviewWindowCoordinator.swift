@@ -789,7 +789,12 @@ final class SharedPreviewWindowCoordinator: NSPanel {
 
         let showsChromeProfiles = bundleIdentifier == ChromeProfile.bundleID && dockItemElement != nil &&
             dockPositionOverride == nil && centeredHoverWindowState == nil
-        if let bundleId = bundleIdentifier, !widgetsAreFiltered, !(showsChromeProfiles && windows.isEmpty) {
+        let showsProtonControls = bundleIdentifier == ProtonVPNClient.bundleID && !widgetsAreFiltered &&
+            dockPositionOverride == nil && centeredHoverWindowState == nil && dockItemElement != nil
+        if showsProtonControls, let dockItemElement {
+            useBigStandaloneViewInstead = true
+            viewForBigStandalone = AnyView(ProtonVPNControls(appName: appName, screen: screen, dockPosition: DockUtils.getDockPosition(), dockItem: dockItemElement))
+        } else if let bundleId = bundleIdentifier, !widgetsAreFiltered, !(showsChromeProfiles && windows.isEmpty) {
             let actualAppContentType = getEmbeddedContentType(for: bundleId)
 
             switch actualAppContentType {
@@ -858,6 +863,12 @@ final class SharedPreviewWindowCoordinator: NSPanel {
 
         windowSwitcherCoordinator.showsChromeProfiles = showsChromeProfiles && !useBigStandaloneViewInstead
         if useBigStandaloneViewInstead, let viewToShow = viewForBigStandalone {
+            if showsProtonControls {
+                self.appName = appName
+                self.onWindowTap = nil
+                hideFullPreviewWindow()
+                windowSwitcherCoordinator.setWindows([], dockPosition: DockUtils.getDockPosition(), bestGuessMonitor: screen)
+            }
             performShowView(viewToShow, mouseLocation: mouseLocation, mouseScreen: screen, dockItemElement: dockItemElement, dockIconRect: dockIconRect, dockPositionOverride: dockPositionOverride, dockItemFrameOverride: dockItemFrameOverride)
         } else {
             performShowWindow(
