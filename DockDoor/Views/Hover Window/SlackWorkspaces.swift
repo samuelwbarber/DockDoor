@@ -50,14 +50,15 @@ struct SlackWorkspaceLauncher: View {
     @State private var failedToOpen = false
 
     static func previewSize(configured: CGSize, available: CGSize) -> CGSize {
-        CGSize(width: max(configured.width, min(344, available.width * 0.65)),
-               height: max(configured.height, min(200, available.height * 0.45)))
+        CGSize(width: max(configured.width, min(300, available.width * 0.65)),
+               height: max(configured.height, min(176, available.height * 0.45)))
     }
 
-    private let iconSize: CGFloat = 36
+    private let iconSize: CGFloat = 32
+    private let iconCornerRadius: CGFloat = 9
     private let ringWidth: CGFloat = 2
     private let ringGap: CGFloat = 3
-    private let spacing: CGFloat = 6
+    private let spacing: CGFloat = 3
 
     private var buttonSize: CGFloat { iconSize + 2 * (ringWidth + ringGap) }
 
@@ -83,10 +84,10 @@ struct SlackWorkspaceLauncher: View {
                             }
                         }
                         .frame(width: iconSize, height: iconSize)
-                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                        .clipShape(RoundedRectangle(cornerRadius: iconCornerRadius, style: .circular))
                         .padding(ringWidth + ringGap)
                         .overlay {
-                            RoundedRectangle(cornerRadius: 7 + ringWidth + ringGap)
+                            RoundedRectangle(cornerRadius: iconCornerRadius + ringWidth + ringGap, style: .circular)
                                 .strokeBorder(.white, lineWidth: ringWidth)
                                 .opacity(hoveredID == workspace.id ? 1 : 0)
                                 .animation(showAnimations ? .easeOut(duration: 0.12) : nil, value: hoveredID == workspace.id)
@@ -105,8 +106,8 @@ struct SlackWorkspaceLauncher: View {
             }
         }
         .frame(width: buttonSize, height: min(maxHeight, CGFloat(workspaces.count) * (buttonSize + spacing) - spacing))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .alert(String(localized: "Couldn’t open Slack", comment: "Workspace launch error"), isPresented: $failedToOpen) {
             Button("OK", role: .cancel) {}
         }
