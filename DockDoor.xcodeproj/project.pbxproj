@@ -148,6 +148,7 @@
 		BB52EDF02C5BEFE3006A64A4 /* HiddenModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB52EDEF2C5BEFE3006A64A4 /* HiddenModifier.swift */; };
 		C29114CDA4D24F0A80B3F391 /* ChromeProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CB3248E8F64A30BA1169B0 /* ChromeProfiles.swift */; };
 		0FE8129D9F6E4DE898EA2126 /* LimpetTabsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D49C973F2AA24D46A643D79F /* LimpetTabsView.swift */; };
+		A1C3E5F70B2D4F6A8C0E1A31 /* LimpetPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C3E5F70B2D4F6A8C0E1A32 /* LimpetPanel.swift */; };
 		EEDE3C61B33246C5A6A4FA8B /* ProtonVPNControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEDCCE3BC33C4CBBAF874721 /* ProtonVPNControls.swift */; };
 		A53C08248ADC4D10B7F3A847 /* SlackWorkspaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DB31DB68B7B44BCAAB5A548 /* SlackWorkspaces.swift */; };
 		BB5349C32EE7C3F5004B1FDD /* WindowPreviewCompact.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB5349C22EE7C3F5004B1FDD /* WindowPreviewCompact.swift */; };
@@ -402,6 +403,7 @@
 		BB52EDEF2C5BEFE3006A64A4 /* HiddenModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HiddenModifier.swift; sourceTree = "<group>"; };
 		33CB3248E8F64A30BA1169B0 /* ChromeProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeProfiles.swift; sourceTree = "<group>"; };
 		D49C973F2AA24D46A643D79F /* LimpetTabsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Special Hover Windows/Limpet/LimpetTabsView.swift"; sourceTree = "<group>"; };
+		A1C3E5F70B2D4F6A8C0E1A32 /* LimpetPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Special Hover Windows/Limpet/LimpetPanel.swift"; sourceTree = "<group>"; };
 		BEDCCE3BC33C4CBBAF874721 /* ProtonVPNControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Special Hover Windows/Proton VPN/ProtonVPNControls.swift"; sourceTree = "<group>"; };
 		2DB31DB68B7B44BCAAB5A548 /* SlackWorkspaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlackWorkspaces.swift; sourceTree = "<group>"; };
 		BB5349C22EE7C3F5004B1FDD /* WindowPreviewCompact.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPreviewCompact.swift; sourceTree = "<group>"; };
@@ -883,6 +885,7 @@
 				BB4B444A2C372A4C006680DC /* WindowPreview.swift */,
 				33CB3248E8F64A30BA1169B0 /* ChromeProfiles.swift */,
 				D49C973F2AA24D46A643D79F /* LimpetTabsView.swift */,
+				A1C3E5F70B2D4F6A8C0E1A32 /* LimpetPanel.swift */,
 				BEDCCE3BC33C4CBBAF874721 /* ProtonVPNControls.swift */,
 				2DB31DB68B7B44BCAAB5A548 /* SlackWorkspaces.swift */,
 				BB5349C22EE7C3F5004B1FDD /* WindowPreviewCompact.swift */,
@@ -1408,6 +1411,7 @@
 				BB2106762E834F25002F87D6 /* CmdTabFocusFullOverlayView.swift in Sources */,
 				C29114CDA4D24F0A80B3F391 /* ChromeProfiles.swift in Sources */,
 				0FE8129D9F6E4DE898EA2126 /* LimpetTabsView.swift in Sources */,
+				A1C3E5F70B2D4F6A8C0E1A31 /* LimpetPanel.swift in Sources */,
 				EEDE3C61B33246C5A6A4FA8B /* ProtonVPNControls.swift in Sources */,
 				A53C08248ADC4D10B7F3A847 /* SlackWorkspaces.swift in Sources */,
 				BB5349C32EE7C3F5004B1FDD /* WindowPreviewCompact.swift in Sources */,
