@@ -1,10 +1,12 @@
 import AppKit
+import ImageIO
 import SwiftUI
 
 struct ChromeProfile: Identifiable, Codable, Equatable {
     static let bundleID = "com.google.Chrome"
     let id: String
     let name: String
+    let avatarData: Data?
     private static let savedProfilesKey = "chromeLauncherProfiles"
 
     private struct LocalState: Decodable {
@@ -17,6 +19,7 @@ struct ChromeProfile: Identifiable, Codable, Equatable {
 
         struct Entry: Decodable {
             let name: String
+            let gaia_picture_file_name: String?
             let is_omitted_from_profile_list: Bool?
         }
     }
@@ -27,7 +30,7 @@ struct ChromeProfile: Identifiable, Codable, Equatable {
     static func installed() -> [ChromeProfile] {
         let saved = UserDefaults.standard.data(forKey: savedProfilesKey)
             .flatMap { try? JSONDecoder().decode([ChromeProfile].self, from: $0) } ?? []
-        guard let current = try? readCatalog(at: catalogURL) else { return saved }
+        guard let current = try? readCatalog(at: catalogURL, saved: saved) else { return saved }
         if current != saved { try? save(current) }
         return current
     }
@@ -39,10 +42,10 @@ struct ChromeProfile: Identifiable, Codable, Equatable {
     @MainActor static func importCatalog() {
         let panel = NSOpenPanel()
         panel.title = String(localized: "Import Chrome profiles", comment: "Profile chooser title")
-        panel.message = String(localized: "Choose Chrome’s Local State file to refresh the profile names in DockDoor.", comment: "Profile chooser instructions")
+        panel.message = String(localized: "Choose the Chrome folder to load your profiles and their pictures.", comment: "Profile chooser instructions")
         panel.directoryURL = catalogURL.deletingLastPathComponent()
-        panel.nameFieldStringValue = catalogURL.lastPathComponent
-        panel.canChooseDirectories = false
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         SharedPreviewWindowCoordinator.activeInstance?.hideWindow()
         NSApp.activate(ignoringOtherApps: true)
@@ -51,21 +54,26 @@ struct ChromeProfile: Identifiable, Codable, Equatable {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
-                try save(readCatalog(at: url))
+                try save(readCatalog(at: url.appendingPathComponent("Local State"), saved: []))
             } catch {
                 NSAlert(error: error).runModal()
             }
         }
     }
 
-    private static func readCatalog(at url: URL) throws -> [ChromeProfile] {
+    private static func readCatalog(at url: URL, saved: [ChromeProfile]) throws -> [ChromeProfile] {
         let data = try Data(contentsOf: url)
         let list = try JSONDecoder().decode(LocalState.self, from: data).profile
         let order = list.profiles_order ?? []
         return list.info_cache.compactMap { id, entry -> ChromeProfile? in
             guard !id.isEmpty, id != ".", id != "..", !id.contains("/"),
                   id != "System Profile", id != "Guest Profile", entry.is_omitted_from_profile_list != true else { return nil }
-            return ChromeProfile(id: id, name: entry.name.isEmpty ? id : entry.name)
+            var avatarData: Data?
+            if let file = entry.gaia_picture_file_name, !file.isEmpty, file != ".", file != "..", !file.contains("/") {
+                let imageURL = url.deletingLastPathComponent().appendingPathComponent(id).appendingPathComponent(file)
+                avatarData = thumbnail(at: imageURL) ?? saved.first(where: { $0.id == id })?.avatarData
+            }
+            return ChromeProfile(id: id, name: entry.name.isEmpty ? id : entry.name, avatarData: avatarData)
         }.sorted { lhs, rhs in
             let left = order.firstIndex(of: lhs.id) ?? Int.max
             let right = order.firstIndex(of: rhs.id) ?? Int.max
@@ -73,6 +81,17 @@ struct ChromeProfile: Identifiable, Codable, Equatable {
             let comparison = lhs.name.localizedStandardCompare(rhs.name)
             return comparison == .orderedSame ? lhs.id < rhs.id : comparison == .orderedAscending
         }
+    }
+
+    private static func thumbnail(at url: URL) -> Data? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 64,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
     }
 
     static func windowLabel(title: String?, profiles: [ChromeProfile]) -> String? {
@@ -108,54 +127,75 @@ struct ChromeProfileLauncher: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text("New Chrome window", comment: "Heading for Chrome profile launch buttons")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button(action: ChromeProfile.importCatalog) {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
-                .help(Text("Import Chrome profiles"))
-                .accessibilityLabel(Text("Import Chrome profiles"))
-            }
+            Text("New Chrome window", comment: "Heading for Chrome profile launch buttons")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
             if profiles.isEmpty {
-                Button("Choose profile file…", action: ChromeProfile.importCatalog)
+                Button("Choose Chrome folder…", action: ChromeProfile.importCatalog)
                     .buttonStyle(.borderless)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(profiles) { profile in
-                        Button {
+                        ChromeProfileButton(profile: profile) {
                             do {
                                 try WindowUtil.openChromeWindow(profile: profile)
                                 SharedPreviewWindowCoordinator.activeInstance?.hideWindow()
                             } catch {
                                 launchError = error.localizedDescription
                             }
-                        } label: {
-                            HStack {
-                                Text(verbatim: profile.name)
-                                    .lineLimit(1)
-                                Spacer(minLength: 4)
-                                Image(systemName: "plus")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.horizontal, 6)
-                            .frame(height: 24)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(Text("New window in \(profile.name)", comment: "Open Chrome window using named profile"))
-                        .help(Text(verbatim: profile.name))
                     }
                 }
             }
-            .frame(height: min(CGFloat(max(0, profiles.count * 26 - 2)), maxHeight))
+            .frame(height: min(CGFloat(max(0, profiles.count * (ChromeProfileButton.height + 2) - 2)), maxHeight))
             if let launchError { Text(verbatim: launchError).font(.caption).foregroundStyle(.secondary) }
         }
-        .frame(width: 155)
+        .frame(width: 155, alignment: .leading)
         .padding(10)
+    }
+}
+
+private struct ChromeProfileButton: View {
+    static let height = 28
+    let profile: ChromeProfile
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Group {
+                    if let data = profile.avatarData, let image = NSImage(data: data) {
+                        Image(nsImage: image).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 20, height: 20)
+                .clipShape(Circle())
+                .accessibilityHidden(true)
+                Text(verbatim: profile.name).lineLimit(1)
+            }
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: CGFloat(Self.height))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ProfileButtonStyle(isHovered: isHovered))
+        .onHover { isHovered = $0 }
+        .accessibilityLabel(Text("New window in \(profile.name)", comment: "Open Chrome window using named profile"))
+        .help(Text(verbatim: profile.name))
+    }
+
+    private struct ProfileButtonStyle: ButtonStyle {
+        let isHovered: Bool
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.background {
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.18 : (isHovered ? 0.10 : 0)))
+            }
+        }
     }
 }
