@@ -108,12 +108,21 @@ struct ChromeProfile: Identifiable, Codable, Equatable {
 }
 
 extension WindowUtil {
-    static func openChromeWindow(profile: ChromeProfile) throws {
+    @MainActor static func openChromeWindow(profile: ChromeProfile) async throws {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: ChromeProfile.bundleID),
               let executable = Bundle(url: url)?.executableURL else { throw CocoaError(.fileNoSuchFile) }
+        let arguments = ["--profile-directory=" + profile.id, "--new-window", "chrome://newtab/"]
+        if NSRunningApplication.runningApplications(withBundleIdentifier: ChromeProfile.bundleID).isEmpty {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.arguments = arguments
+            _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+            return
+        }
+
+        // A running Chrome accepts profile arguments through its executable.
         let process = Process()
         process.executableURL = executable
-        process.arguments = ["--profile-directory=" + profile.id, "--new-window", "chrome://newtab/"]
+        process.arguments = arguments
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
@@ -135,11 +144,13 @@ struct ChromeProfileLauncher: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(profiles) { profile in
                         ChromeProfileButton(profile: profile) {
-                            do {
-                                try WindowUtil.openChromeWindow(profile: profile)
-                                SharedPreviewWindowCoordinator.activeInstance?.hideWindow()
-                            } catch {
-                                launchError = error.localizedDescription
+                            Task { @MainActor in
+                                do {
+                                    try await WindowUtil.openChromeWindow(profile: profile)
+                                    SharedPreviewWindowCoordinator.activeInstance?.hideWindow()
+                                } catch {
+                                    launchError = error.localizedDescription
+                                }
                             }
                         }
                     }
