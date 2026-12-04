@@ -140,8 +140,8 @@ final class MediaRemoteService: ObservableObject {
         let work = DispatchWorkItem { [weak self] in
             self?.controller.getTrackInfo { [weak self] info in
                 DispatchQueue.main.async {
-                    guard let self, let info, playbackIntent?.date == intentDate else { return }
-                    handleTrackInfo(info)
+                    guard let self, let info, self.playbackIntent?.date == intentDate else { return }
+                    self.handleTrackInfo(info)
                 }
             }
         }
