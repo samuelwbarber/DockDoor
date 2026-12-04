@@ -791,8 +791,9 @@ final class SharedPreviewWindowCoordinator: NSPanel {
             dockPositionOverride == nil && centeredHoverWindowState == nil
         let showsProtonControls = bundleIdentifier == ProtonVPNClient.bundleID && !widgetsAreFiltered &&
             dockPositionOverride == nil && centeredHoverWindowState == nil && dockItemElement != nil
-        if bundleIdentifier == LimpetTabs.bundleID, !widgetsAreFiltered, dockPositionOverride == nil,
-           centeredHoverWindowState == nil, let dockItemElement {
+        let showsLimpetTabs = bundleIdentifier == LimpetTabs.bundleID && !widgetsAreFiltered &&
+            dockPositionOverride == nil && centeredHoverWindowState == nil && dockItemElement != nil
+        if showsLimpetTabs, let dockItemElement {
             useBigStandaloneViewInstead = true
             viewForBigStandalone = AnyView(LimpetTabsView(screen: screen, dockItem: dockItemElement, dockPosition: DockUtils.getDockPosition()))
         } else if showsProtonControls, let dockItemElement {
@@ -867,7 +868,7 @@ final class SharedPreviewWindowCoordinator: NSPanel {
 
         windowSwitcherCoordinator.showsChromeProfiles = showsChromeProfiles && !useBigStandaloneViewInstead
         if useBigStandaloneViewInstead, let viewToShow = viewForBigStandalone {
-            if showsProtonControls {
+            if showsProtonControls || showsLimpetTabs {
                 self.appName = appName
                 self.onWindowTap = nil
                 hideFullPreviewWindow()
