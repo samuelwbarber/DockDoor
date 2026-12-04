@@ -10,6 +10,22 @@ actor ProtonVPNClient {
         var connection: SCNetworkConnectionStatus = .invalid
         var country: String?
         var server: String?
+
+        var flag: String? {
+            guard connection == .connected, let country else { return nil }
+            let regions = Locale.Region.isoRegions
+            let serverCode = server.map { String($0.prefix(2)) }
+            // Proton uses UK in server names. Regional indicator flags use GB.
+            let code = serverCode == "UK" ? "GB" : serverCode
+            let english = Locale(identifier: "en")
+            guard let region = regions.first(where: { $0.identifier == code }) ?? regions.first(where: {
+                $0.identifier == country || Locale.current.localizedString(forRegionCode: $0.identifier) == country ||
+                    english.localizedString(forRegionCode: $0.identifier) == country
+            }) else { return nil }
+            let letters = region.identifier.utf8
+            guard letters.count == 2, letters.allSatisfy({ (65...90).contains($0) }) else { return nil }
+            return letters.map { String(UnicodeScalar(0x1F1E6 + Int($0) - 65)!) }.joined()
+        }
     }
 
     enum Action {
@@ -262,7 +278,12 @@ struct ProtonVPNControls: View {
                 }
                 if let country = model.status.country {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(verbatim: country).font(.headline)
+                        HStack(spacing: 6) {
+                            if let flag = model.status.flag {
+                                Text(verbatim: flag).font(.system(size: 18)).accessibilityHidden(true)
+                            }
+                            Text(verbatim: country).font(.headline)
+                        }
                         Spacer()
                         if let server = model.status.server { Text(verbatim: server).font(.caption).foregroundStyle(.secondary) }
                     }
