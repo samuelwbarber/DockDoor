@@ -89,7 +89,7 @@ struct MediaControlsSkeleton: View {
 
             HStack(spacing: MediaControlsLayout.mediaButtonsSpacing) {
                 Spacer()
-                ForEach(0 ..< 5, id: \.self) { _ in
+                ForEach(0 ..< 3, id: \.self) { _ in
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Color.primary.opacity(MediaControlsLayout.skeletonOpacity))
                         .frame(width: 28, height: 28)

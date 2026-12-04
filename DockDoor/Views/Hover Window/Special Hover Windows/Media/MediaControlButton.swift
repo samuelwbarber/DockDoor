@@ -20,8 +20,6 @@ struct MediaControlButton: View {
         case "pause.fill": String(localized: "Pause", comment: "Media control")
         case "backward.fill": String(localized: "Previous track", comment: "Media control")
         case "forward.fill": String(localized: "Next track", comment: "Media control")
-        case "gobackward.15": String(localized: "Back 15 seconds", comment: "Media control")
-        case "goforward.15": String(localized: "Forward 15 seconds", comment: "Media control")
         case let name where name.hasPrefix("quote.bubble"): String(localized: "Lyrics", comment: "Media control")
         default: ""
         }

@@ -1,4 +1,3 @@
-import Defaults
 import SwiftUI
 
 struct MediaPlaybackControls: View {
@@ -7,8 +6,6 @@ struct MediaPlaybackControls: View {
     let showingLyrics: Bool
     @Binding var lyricsMode: Bool
     @Binding var showingLyricsInFull: Bool
-
-    @AnimationsEnabled var showAnimations
 
     init(mediaInfo: MediaInfo,
          isExpanded: Bool,
@@ -50,28 +47,7 @@ struct MediaPlaybackControls: View {
 
         if isExpanded {
             VStack(spacing: 12) {
-                HStack(spacing: showingLyrics ? MediaControlsLayout.mediaButtonsSpacing - 5 : MediaControlsLayout.mediaButtonsSpacing) {
-                    MediaControlButton(systemName: "backward.fill", isTitle: false, action: { mediaInfo.previousTrack() })
-                    MediaControlButton(systemName: "gobackward.15", isTitle: true, action: {
-                        let newTime = max(0, mediaInfo.displayTime - 15)
-                        mediaInfo.seek(to: newTime)
-                    })
-
-                    MediaControlButton(systemName: mediaInfo.isPlaying ? "pause.fill" : "play.fill", isTitle: true,
-                                       action: {
-                                           withAnimation(showAnimations ? .easeInOut(duration: 0.2) : nil) {
-                                               mediaInfo.isPlaying.toggle()
-                                           }
-                                           mediaInfo.playPause()
-                                       })
-                                       .animation(showAnimations ? .easeInOut(duration: 0.15) : nil, value: mediaInfo.isPlaying)
-
-                    MediaControlButton(systemName: "goforward.15", isTitle: true, action: {
-                        let newTime = min(mediaInfo.duration, mediaInfo.displayTime + 15)
-                        mediaInfo.seek(to: newTime)
-                    })
-                    MediaControlButton(systemName: "forward.fill", isTitle: false, action: { mediaInfo.nextTrack() })
-                }
+                playbackButtons
 
                 HStack {
                     AudioDevicePickerView()
@@ -87,29 +63,15 @@ struct MediaPlaybackControls: View {
                 }
             }
         } else {
-            HStack(spacing: showingLyrics ? MediaControlsLayout.mediaButtonsSpacing - 5 : MediaControlsLayout.mediaButtonsSpacing) {
-                MediaControlButton(systemName: "backward.fill", isTitle: false, action: { mediaInfo.previousTrack() })
-                MediaControlButton(systemName: "gobackward.15", isTitle: true, action: {
-                    let newTime = max(0, mediaInfo.displayTime - 15)
-                    mediaInfo.seek(to: newTime)
-                })
-
-                MediaControlButton(systemName: mediaInfo.isPlaying ? "pause.fill" : "play.fill", isTitle: true,
-                                   action: {
-                                       withAnimation(showAnimations ? .easeInOut(duration: 0.2) : nil) {
-                                           mediaInfo.isPlaying.toggle()
-                                       }
-                                       mediaInfo.playPause()
-                                   })
-                                   .animation(showAnimations ? .easeInOut(duration: 0.15) : nil, value: mediaInfo.isPlaying)
-
-                MediaControlButton(systemName: "goforward.15", isTitle: true, action: {
-                    let newTime = min(mediaInfo.duration, mediaInfo.displayTime + 15)
-                    mediaInfo.seek(to: newTime)
-                })
-                MediaControlButton(systemName: "forward.fill", isTitle: false, action: { mediaInfo.nextTrack() })
-            }
+            playbackButtons
         }
+    }
+
+    private var playbackButtons: some View {
+        MediaControlButtonRow(
+            mediaInfo: mediaInfo,
+            spacing: showingLyrics ? MediaControlsLayout.mediaButtonsSpacing - 5 : MediaControlsLayout.mediaButtonsSpacing
+        )
     }
 
     private func formatTime(_ seconds: TimeInterval) -> String {
