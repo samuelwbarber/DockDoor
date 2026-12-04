@@ -110,11 +110,13 @@ struct MediaControlsFullView: View {
                 .frame(height: MediaControlsLayout.artworkSize, alignment: .center)
                 Spacer(minLength: 0)
             }
+            .allowsHitTesting(isPinnedMode || bundleIdentifier != spotifyAppIdentifier)
 
             MediaPlaybackControls(
                 mediaInfo: mediaInfo,
                 isExpanded: false,
-                showingLyrics: false
+                showingLyrics: false,
+                allowsSeekingByClick: isPinnedMode || bundleIdentifier != spotifyAppIdentifier
             )
         }
     }

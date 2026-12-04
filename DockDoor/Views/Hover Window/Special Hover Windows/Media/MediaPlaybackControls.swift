@@ -4,18 +4,21 @@ struct MediaPlaybackControls: View {
     @ObservedObject var mediaInfo: MediaInfo
     let isExpanded: Bool
     let showingLyrics: Bool
+    let allowsSeekingByClick: Bool
     @Binding var lyricsMode: Bool
     @Binding var showingLyricsInFull: Bool
 
     init(mediaInfo: MediaInfo,
          isExpanded: Bool,
          showingLyrics: Bool,
+         allowsSeekingByClick: Bool = true,
          lyricsMode: Binding<Bool> = .constant(false),
          showingLyricsInFull: Binding<Bool> = .constant(false))
     {
         self.mediaInfo = mediaInfo
         self.isExpanded = isExpanded
         self.showingLyrics = showingLyrics
+        self.allowsSeekingByClick = allowsSeekingByClick
         _lyricsMode = lyricsMode
         _showingLyricsInFull = showingLyricsInFull
     }
@@ -44,6 +47,7 @@ struct MediaPlaybackControls: View {
             .font(.caption)
             .monospacedDigit()
         }
+        .allowsHitTesting(allowsSeekingByClick)
 
         if isExpanded {
             VStack(spacing: 12) {

@@ -120,6 +120,14 @@ struct WidgetHoverContainer<Content: View>: View {
     }
 
     private func activateApp() {
+        if !isPinnedMode, bundleIdentifier == spotifyAppIdentifier,
+           let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
+        {
+            SharedPreviewWindowCoordinator.activeInstance?.hideWindow()
+            NSWorkspace.shared.openApplication(at: url, configuration: .init())
+            return
+        }
+
         guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).first else { return }
         if app.isHidden { app.unhide() }
         app.activate(options: [.activateIgnoringOtherApps])
