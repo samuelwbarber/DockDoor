@@ -84,6 +84,7 @@ final class DockObserver {
     private var eventTapRunLoopSource: CFRunLoopSource?
 
     // Dock click behavior state
+    @MainActor private var dismissedDockItem: AXUIElement?
     var currentClickedAppPID: pid_t?
     var lastHoveredPID: pid_t?
     var lastHoveredAppWasFrontmost: Bool = false
@@ -361,6 +362,14 @@ final class DockObserver {
 
         guard Defaults[.dockPreviewActivationMode] == .hover else {
             return
+        }
+
+        if let dismissedDockItem {
+            let selected = getSelectedDockItem()
+            if (selected == nil || selected == dismissedDockItem), isPointOverDockItem(currentMouseLocation, item: dismissedDockItem) {
+                return
+            }
+            self.dismissedDockItem = nil
         }
 
         if handleHoveredFolderDockItemIfNeeded(mouseLocation: currentMouseLocation) {
@@ -923,10 +932,11 @@ final class DockObserver {
             return nil
         }
 
-        if type == .leftMouseDown, appUnderMouse.dockItemElement != nil {
+        if type == .leftMouseDown, let item = appUnderMouse.dockItemElement {
             DispatchQueue.main.async { [weak self] in
-                self?.previewCoordinator.cancelPendingShow()
-                self?.previewCoordinator.releaseDockReveal()
+                guard let self, !previewCoordinator.windowSwitcherCoordinator.windowSwitcherActive else { return }
+                dismissedDockItem = item
+                previewCoordinator.hideWindow()
             }
         }
 
@@ -1090,12 +1100,9 @@ final class DockObserver {
         let restorationNeededAtClickTime = restorationNeededFromHover || hasMinimizedWindowsAtClickTime || app.isHidden
 
         lastHoveredPID = nil
-        DispatchQueue.main.async { [weak self] in self?.previewCoordinator.cancelPendingShow() }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             guard let self else { return }
-
-            previewCoordinator.hideWindow()
 
             _ = Task { @MainActor [weak self] in
                 guard let self else { return }

@@ -1197,11 +1197,9 @@ final class SharedPreviewWindowCoordinator: NSPanel {
                 if centeredHoverWindowState == .fullWindowPreview, !isFullPreviewHoverActive(fullPreviewHoverID) {
                     return
                 }
-                var windowsToShow = windows
-                if pendingShow?.id == pendingShowID {
-                    windowsToShow = pendingShow?.freshWindows ?? windows
-                    pendingShow = nil
-                }
+                guard let pendingShow, pendingShow.id == pendingShowID else { return }
+                let windowsToShow = pendingShow.freshWindows ?? windows
+                self.pendingShow = nil
                 performDisplay(appName: appName, windows: windowsToShow, mouseLocation: mouseLocation, mouseScreen: mouseScreen, dockItemElement: dockItemElement, centeredHoverWindowState: centeredHoverWindowState, onWindowTap: onWindowTap, bundleIdentifier: bundleIdentifier, dockPositionOverride: dockPositionOverride, initialIndex: initialIndex, dockItemFrameOverride: dockItemFrameOverride, renderStartTime: renderStartTime)
             }
         }
