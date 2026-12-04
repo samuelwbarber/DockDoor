@@ -21,10 +21,19 @@ struct MediaControlsFullView: View {
     let hoveringWindowTitle: Bool
     let backgroundAppearance: BackgroundAppearance
 
+    @Default(.previewWidth) private var previewWidth
     @AnimationsEnabled var showAnimations
 
     @State private var initialContentSize: CGSize = .zero
     @State private var hasSetInitialSize: Bool = false
+
+    private var compactContentWidth: CGFloat {
+        guard bundleIdentifier == spotifyAppIdentifier, !isPinnedMode else {
+            return MediaControlsLayout.compactContentWidth
+        }
+        // Match one preview card and the inset around its scroll view.
+        return previewWidth + 2 * (CardRadius.innerPadding + HoverContainerPadding.scrollOuter)
+    }
 
     private var displayAppName: String {
         mediaInfo.appName.isEmpty ? appName : mediaInfo.appName
@@ -58,12 +67,12 @@ struct MediaControlsFullView: View {
         Group {
             if isLoadingMediaInfo || mediaInfo.title.isEmpty {
                 MediaControlsSkeleton(isEmbedded: false)
-                    .frame(width: MediaControlsLayout.compactContentWidth)
+                    .frame(width: compactContentWidth)
             } else if isArtworkExpandedFull {
                 expandedMediaControlsCore()
             } else {
                 compactMediaControlsCore()
-                    .frame(width: MediaControlsLayout.compactContentWidth)
+                    .frame(width: compactContentWidth)
             }
         }
         .animation(showAnimations ? .spring(response: 0.45, dampingFraction: 0.8) : nil, value: isArtworkExpandedFull)
