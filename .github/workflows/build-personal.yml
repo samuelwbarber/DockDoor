@@ -1,0 +1,22 @@
+name: Build personal DockDoor
+on:
+  push:
+    branches: [build/slack-workspace-launcher]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build macOS app
+        run: |
+          set -o pipefail
+          xcodebuild -project DockDoor.xcodeproj -scheme DockDoor -configuration Release -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/DockDoorBuild" -disableAutomaticPackageResolution CODE_SIGN_IDENTITY=- ENABLE_HARDENED_RUNTIME=NO CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PRODUCT_BUNDLE_IDENTIFIER=com.samuelwbarber.DockDoor MARKETING_VERSION=1.42.5 CURRENT_PROJECT_VERSION=1.42.5 build > "$RUNNER_TEMP/build.log" 2>&1 || { tail -200 "$RUNNER_TEMP/build.log"; exit 1; }
+          ditto -c -k --keepParent "$RUNNER_TEMP/DockDoorBuild/Build/Products/Release/DockDoor.app" "$RUNNER_TEMP/DockDoor.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DockDoor-arm64
+          path: ${{ runner.temp }}/DockDoor.zip
+          retention-days: 3
