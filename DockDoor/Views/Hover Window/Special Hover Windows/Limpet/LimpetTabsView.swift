@@ -73,6 +73,68 @@ enum LimpetTabs {
     }
 }
 
+// Limpet 0.1.7 already exposes its tab strip to Accessibility, including a stable
+// session ID. This lets open terminals keep running while a bridge update is staged.
+private actor LimpetAccessibility {
+    static let shared = LimpetAccessibility()
+
+    private struct Entry {
+        let tab: LimpetTabs.Tab
+        let window: AXUIElement
+        let control: AXUIElement
+    }
+
+    private func tabStrip(_ element: AXUIElement, depth: Int = 0) -> AXUIElement? {
+        guard depth < 14 else { return nil }
+        if (try? element.role()) == "AXWebArea" {
+            let bar = (try? element.children())?.first { domID($0) == "tabbar" }
+            return (try? bar?.children())?.first { domID($0) == "tabstrip" }
+        }
+        for child in (try? element.children()) ?? [] {
+            if let strip = tabStrip(child, depth: depth + 1) { return strip }
+        }
+        return nil
+    }
+
+    private func domID(_ element: AXUIElement) -> String? {
+        try? element.attribute("AXDOMIdentifier", String.self)
+    }
+
+    private func entries(pid: pid_t) -> [Entry] {
+        let root = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(root, 0.3)
+        let groups: [[Entry]] = ((try? root.windows()) ?? []).compactMap { window in
+            guard let strip = tabStrip(window), let controls = try? strip.children() else { return nil }
+            return controls.compactMap { control in
+                guard let identifier = domID(control), identifier.hasPrefix("session-tab-"),
+                      let id = Int(identifier.dropFirst("session-tab-".count)) else { return nil }
+                // The accessible name of the tab includes the close button as well.
+                // Limpet labels that button "Close <tab title>" independently of its layout.
+                let close = (try? control.children())?.first { (try? $0.role()) == kAXButtonRole }
+                let closeLabel = try? close?.attribute(kAXDescriptionAttribute, String.self)
+                let title: String
+                if let closeLabel, closeLabel.hasPrefix("Close ") { title = String(closeLabel.dropFirst(6)) }
+                else { title = (try? control.title()) ?? "Limpet" }
+                let selected = (try? control.attribute(kAXValueAttribute, NSNumber.self))?.boolValue == true
+                return Entry(tab: .init(id: id, title: title, subtitle: "Terminal", status: selected ? "Selected" : ""), window: window, control: control)
+            }
+        }
+        return groups.sorted { ($0.map(\.tab.id).min() ?? 0) < ($1.map(\.tab.id).min() ?? 0) }.flatMap { $0 }
+    }
+
+    func tabs(pid: pid_t) -> [LimpetTabs.Tab] { entries(pid: pid).map(\.tab) }
+
+    func focus(id: Int, pid: pid_t) -> Bool {
+        guard let entry = entries(pid: pid).first(where: { $0.tab.id == id }),
+              let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier == LimpetTabs.bundleID else { return false }
+        if (try? entry.window.attribute(kAXMinimizedAttribute, Bool.self)) == true { try? entry.window.setAttribute(kAXMinimizedAttribute, false) }
+        app.unhide()
+        app.activate(options: [.activateIgnoringOtherApps])
+        AXUIElementPerformAction(entry.window, kAXRaiseAction as CFString)
+        return AXUIElementPerformAction(entry.control, kAXPressAction as CFString) == .success
+    }
+}
+
 struct LimpetTabsView: View {
     let screen: NSScreen
     let dockItem: AXUIElement
@@ -125,7 +187,7 @@ struct LimpetTabsView: View {
                 .buttonStyle(.plain)
                 .disabled(busy || unavailable)
                 .onHover { launcherHovered = $0 }
-                .help(Text("Start a new Codex tab in the DockDoor project"))
+                .help(unavailable ? Text("Relaunch Limpet to enable the project launcher") : Text("Start a new Codex tab in the DockDoor project"))
                 if let error { Text(verbatim: error).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 7) }
             }
             .padding(9).frame(width: 286)
@@ -185,11 +247,15 @@ struct LimpetTabsView: View {
     @MainActor private func refresh() async {
         let pid = LimpetTabs.runningApp?.processIdentifier
         var next: [LimpetTabs.Tab]?
-        if let pid { next = try? await LimpetTabs.request("list", pid: pid).tabs }
+        if let pid, FileManager.default.fileExists(atPath: LimpetTabs.socketURL(pid: pid).path) {
+            next = try? await LimpetTabs.request("list", pid: pid).tabs
+        }
+        let needsBridge = pid != nil && next == nil
+        if let pid, needsBridge { next = await LimpetAccessibility.shared.tabs(pid: pid) }
         guard !Task.isCancelled else { return }
         ownerPID = pid
         tabs = next ?? []
-        unavailable = pid != nil && next == nil
+        unavailable = needsBridge
     }
 
     private func run(_ tab: LimpetTabs.Tab?) {
@@ -204,7 +270,11 @@ struct LimpetTabsView: View {
                 if let tab {
                     guard let expectedPID, expectedPID == LimpetTabs.runningApp?.processIdentifier else { throw CocoaError(.userCancelled) }
                     pid = expectedPID
-                    guard try await LimpetTabs.request("focus", id: tab.id, pid: pid).ok else { throw CocoaError(.userCancelled) }
+                    if unavailable {
+                        guard await LimpetAccessibility.shared.focus(id: tab.id, pid: pid) else { throw CocoaError(.userCancelled) }
+                    } else {
+                        guard try await LimpetTabs.request("focus", id: tab.id, pid: pid).ok else { throw CocoaError(.userCancelled) }
+                    }
                 } else {
                     if let running = LimpetTabs.runningApp { pid = running.processIdentifier }
                     else { pid = try await LimpetTabs.open().processIdentifier }
