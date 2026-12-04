@@ -352,7 +352,9 @@ struct WindowPreviewHoverContainer: View {
         .if(!slackWorkspaces.isEmpty) { grid in
             HStack(spacing: 0) {
                 SlackWorkspaceLauncher(workspaces: slackWorkspaces, maxHeight: bestGuessMonitor.visibleFrame.height * 0.6)
-                Divider().fixedSize(horizontal: false, vertical: true)
+                    .overlay(alignment: .trailing) {
+                        Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1).padding(.vertical, 12)
+                    }
                 grid
             }
         }
@@ -731,6 +733,19 @@ struct WindowPreviewHoverContainer: View {
         }
     }
 
+    private var flowAppearance: PreviewAppearanceSettings {
+        var settings = cachedAppearance ?? PreviewAppearanceSettings.resolve(
+            windowSwitcherActive: previewStateCoordinator.windowSwitcherActive,
+            dockPosition: dockPosition
+        )
+        if !slackWorkspaces.isEmpty {
+            settings.previewWidth = SlackWorkspaceLauncher.previewSize(
+                configured: getWindowSize(), available: bestGuessMonitor.visibleFrame.size
+            ).width
+        }
+        return settings
+    }
+
     @ViewBuilder
     private func buildFlowStack(
         _ isHorizontal: Bool,
@@ -739,10 +754,7 @@ struct WindowPreviewHoverContainer: View {
         currentDimensionsMapForPreviews: [Int: WindowDimensions]
     ) -> some View {
         let cachedFilteredIndices = filteredWindowIndices()
-        let appearance = cachedAppearance ?? PreviewAppearanceSettings.resolve(
-            windowSwitcherActive: previewStateCoordinator.windowSwitcherActive,
-            dockPosition: dockPosition
-        )
+        let appearance = flowAppearance
         if shouldShowNoResultsView() {
             noResultsView()
                 .globalPadding(20)

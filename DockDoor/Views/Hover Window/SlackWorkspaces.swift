@@ -48,8 +48,13 @@ struct SlackWorkspaceLauncher: View {
     @State private var hoveredID: String?
     @State private var failedToOpen = false
 
-    private let iconSize: CGFloat = 32
-    private let spacing: CGFloat = 6
+    static func previewSize(configured: CGSize, available: CGSize) -> CGSize {
+        CGSize(width: max(configured.width, min(344, available.width * 0.65)),
+               height: max(configured.height, min(200, available.height * 0.45)))
+    }
+
+    private let iconSize: CGFloat = 36
+    private let spacing: CGFloat = 10
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -89,7 +94,8 @@ struct SlackWorkspaceLauncher: View {
             }
         }
         .frame(width: iconSize, height: min(maxHeight, CGFloat(workspaces.count) * (iconSize + spacing) - spacing))
-        .padding(8)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .alert(String(localized: "Couldn’t open Slack", comment: "Workspace launch error"), isPresented: $failedToOpen) {
             Button("OK", role: .cancel) {}
         }

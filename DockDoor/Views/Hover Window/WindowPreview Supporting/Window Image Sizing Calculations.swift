@@ -69,9 +69,7 @@ extension WindowPreviewHoverContainer {
             return CGPoint(x: max(1, maxWidth), y: max(1, maxHeight))
         } else {
             // Use fixed sizing from user settings
-            let width = Defaults[.previewWidth]
-            let height = Defaults[.previewHeight]
-            return CGPoint(x: width, y: height)
+            return CGPoint(x: sharedPanelWindowSize.width, y: sharedPanelWindowSize.height)
         }
     }
 
@@ -171,13 +169,10 @@ extension WindowPreviewHoverContainer {
                 }
             }
         } else {
-            let width = Defaults[.previewWidth]
-            let height = Defaults[.previewHeight]
-            let fixedBoxSize = CGSize(width: width, height: height)
-            let maxDims = CGSize(width: width, height: height)
+            let fixedBoxSize = CGSize(width: overallMaxDimensions.x, height: overallMaxDimensions.y)
 
             for (index, _) in windows.enumerated() {
-                dimensionsMap[index] = WindowDimensions(size: fixedBoxSize, maxDimensions: maxDims)
+                dimensionsMap[index] = WindowDimensions(size: fixedBoxSize, maxDimensions: fixedBoxSize)
             }
         }
         return dimensionsMap

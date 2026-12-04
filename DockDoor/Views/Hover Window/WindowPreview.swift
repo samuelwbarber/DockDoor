@@ -32,7 +32,7 @@ struct PreviewAppearanceSettings: Equatable {
     let trafficLightButtonScale: CGFloat
     let livePreviewQuality: LivePreviewQuality
     let livePreviewFrameRate: LivePreviewFrameRate
-    let previewWidth: CGFloat
+    var previewWidth: CGFloat
     let compactModeTitleFormat: CompactModeTitleFormat
     let compactModeItemSize: CompactModeItemSize
     let compactModeHideTrafficLights: Bool

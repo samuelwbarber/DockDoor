@@ -360,7 +360,12 @@ class PreviewStateCoordinator: ObservableObject {
 
     @MainActor
     func recomputeAndPublishDimensions(dockPosition: DockPosition, bestGuessMonitor: NSScreen, isMockPreviewActive: Bool = false) {
-        let panelSize = getWindowSize()
+        var panelSize = getWindowSize()
+        if !windowSwitcherActive, !isMockPreviewActive, [.bottom, .left, .right, .top].contains(dockPosition),
+           windows.first?.app.bundleIdentifier == SlackWorkspace.bundleID
+        {
+            panelSize = SlackWorkspaceLauncher.previewSize(configured: panelSize, available: bestGuessMonitor.visibleFrame.size)
+        }
 
         let newOverallMaxDimension = WindowPreviewHoverContainer.calculateOverallMaxDimensions(
             windows: windows,
