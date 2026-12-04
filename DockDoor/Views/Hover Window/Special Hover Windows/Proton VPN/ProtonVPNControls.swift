@@ -187,8 +187,12 @@ actor ProtonVPNClient {
     func perform(_ action: Action) async throws {
         let window = try await actionWindow()
         switch action {
-        case .connect: try press(connectionButton(in: window, title: connectTitle))
-        case .disconnect: try press(connectionButton(in: window, title: disconnectTitle))
+        case .connect, .disconnect:
+            // Proton redraws this toggle's title only while its window is visible.
+            let state = networkState().0
+            guard (action == .connect && state == .disconnected) || (action == .disconnect && state == .connected) else { return }
+            let toggle = connectionButton(in: window, title: connectTitle) ?? connectionButton(in: window, title: disconnectTitle)
+            try press(toggle)
         case let .country(country): try await connect(to: country, in: window)
         }
     }
@@ -344,12 +348,7 @@ struct ProtonVPNControls: View {
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            Button {
-                Task {
-                    do { try await ProtonVPNClient.shared.openApp() }
-                    catch { model.error = error.localizedDescription }
-                }
-            } label: {
+            Button(action: openProton) {
                 Image(systemName: "arrow.up.forward.app").frame(width: 22, height: 24)
             }
             .buttonStyle(.borderless)
@@ -383,6 +382,7 @@ struct ProtonVPNControls: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .allowsHitTesting(!changing && !selected)
         .disabled(changing || selected)
         .onHover { inside in
             if inside { hoveredCountry = name } else if hoveredCountry == name { hoveredCountry = nil }
@@ -406,6 +406,7 @@ struct ProtonVPNControls: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+                .allowsHitTesting(!changing)
                 .disabled(changing)
                 if !countries.isEmpty {
                     Divider()
@@ -425,6 +426,8 @@ struct ProtonVPNControls: View {
                     .allowsHitTesting(false)
             }
         }, isWidget: true, backgroundAppearance: .resolve())
+        .contentShape(Rectangle())
+        .onTapGesture(perform: openProton)
         .onAppear { sessionOrder = model.recent }
         .task {
             while !Task.isCancelled {
@@ -437,6 +440,14 @@ struct ProtonVPNControls: View {
             refreshSize()
         }
         .onChange(of: model.error) { _ in refreshSize() }
+    }
+
+    private func openProton() {
+        SharedPreviewWindowCoordinator.activeInstance?.hideWindow()
+        Task {
+            do { try await ProtonVPNClient.shared.openApp() }
+            catch { model.error = error.localizedDescription }
+        }
     }
 
     private func refreshSize() {
