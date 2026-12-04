@@ -791,7 +791,11 @@ final class SharedPreviewWindowCoordinator: NSPanel {
             dockPositionOverride == nil && centeredHoverWindowState == nil
         let showsProtonControls = bundleIdentifier == ProtonVPNClient.bundleID && !widgetsAreFiltered &&
             dockPositionOverride == nil && centeredHoverWindowState == nil && dockItemElement != nil
-        if showsProtonControls, let dockItemElement {
+        if bundleIdentifier == LimpetTabs.bundleID, !widgetsAreFiltered, dockPositionOverride == nil,
+           centeredHoverWindowState == nil, let dockItemElement {
+            useBigStandaloneViewInstead = true
+            viewForBigStandalone = AnyView(LimpetTabsView(screen: screen, dockItem: dockItemElement, dockPosition: DockUtils.getDockPosition()))
+        } else if showsProtonControls, let dockItemElement {
             useBigStandaloneViewInstead = true
             viewForBigStandalone = AnyView(ProtonVPNControls(appName: appName, screen: screen, dockPosition: DockUtils.getDockPosition(), dockItem: dockItemElement))
         } else if let bundleId = bundleIdentifier, !widgetsAreFiltered, !(showsChromeProfiles && windows.isEmpty) {
