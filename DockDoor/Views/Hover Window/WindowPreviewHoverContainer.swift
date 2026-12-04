@@ -59,6 +59,7 @@ struct WindowPreviewHoverContainer: View {
     let updateAvailable: Bool
     let embeddedContentType: EmbeddedContentType
     let hasScreenRecordingPermission: Bool
+    private let chromeProfiles: [ChromeProfile]
 
     @ObservedObject var previewStateCoordinator: PreviewStateCoordinator
 
@@ -146,6 +147,13 @@ struct WindowPreviewHoverContainer: View {
         self.updateAvailable = updateAvailable
         self.embeddedContentType = embeddedContentType
         self.hasScreenRecordingPermission = hasScreenRecordingPermission
+        if !mockPreviewActive, dockItemElement != nil, dockPosition != .cmdTab, !windowSwitcherCoordinator.windowSwitcherActive,
+           windowSwitcherCoordinator.windows.first?.app.bundleIdentifier == ChromeProfile.bundleID
+        {
+            chromeProfiles = ChromeProfile.installed()
+        } else {
+            chromeProfiles = []
+        }
     }
 
     private var minimumEmbeddedWidth: CGFloat {
@@ -343,6 +351,14 @@ struct WindowPreviewHoverContainer: View {
             currentDimensionsMapForPreviews: calculatedDimensionsMap
         )
         .fadeOnEdges(axis: scrollAxis == .horizontal ? .horizontal : .vertical, fadeLength: 20, disableLeading: dynamicFadeEnabled && !scrolledFromStart)
+        .if(!chromeProfiles.isEmpty) { grid in
+            HStack(spacing: 0) {
+                grid
+                Divider().fixedSize(horizontal: false, vertical: true)
+                ChromeProfileLauncher(profiles: chromeProfiles, maxHeight: min(230, bestGuessMonitor.visibleFrame.height * 0.6))
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
         .padding(.top, (!previewStateCoordinator.windowSwitcherActive && effectiveAppNameStyle == .default && effectiveShowAppName) ? 25 : 0)
         .overlay(alignment: effectiveAppNameStyle == .popover ? .top : .topLeading) {
             hoverTitleBaseView(labelSize: measureString(appName, fontSize: 14))
@@ -1099,6 +1115,7 @@ struct WindowPreviewHoverContainer: View {
                 .fixedSize(horizontal: false, vertical: shouldUseCompactMode)
                 .id("\(appName)-embedded")
         case let .window(index):
+            let profileLabel = chromeProfileLabel(for: index)
             SelectionReader(selection: previewStateCoordinator.selection) { currIndex in
                 windowFlowItem(
                     index: index,
@@ -1107,8 +1124,26 @@ struct WindowPreviewHoverContainer: View {
                     appearance: appearance
                 )
             }
+            .padding(.bottom, profileLabel == nil ? 0 : 20)
+            .overlay(alignment: .bottom) {
+                if let profileLabel {
+                    Text(verbatim: profileLabel)
+                        .font(.caption.weight(.medium))
+                        .lineLimit(1)
+                        .allowsHitTesting(false)
+                }
+            }
             .id("\(appName)-\(index)")
         }
+    }
+
+    private func chromeProfileLabel(for index: Int) -> String? {
+        guard !chromeProfiles.isEmpty, previewStateCoordinator.windows.indices.contains(index) else { return nil }
+        let window = previewStateCoordinator.windows[index]
+        guard !window.isWindowlessApp else { return nil }
+        return ChromeProfile.windowLabel(title: window.windowName, profiles: chromeProfiles)
+            ?? ChromeProfile.windowLabel(title: try? window.axElement.title(), profiles: chromeProfiles)
+            ?? String(localized: "Profile unavailable", comment: "Chrome did not identify this window’s profile")
     }
 
     @ViewBuilder
