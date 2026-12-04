@@ -59,7 +59,7 @@ struct WindowPreviewHoverContainer: View {
     let updateAvailable: Bool
     let embeddedContentType: EmbeddedContentType
     let hasScreenRecordingPermission: Bool
-    private let chromeProfiles: [ChromeProfile]
+    private let chromeProfiles: [ChromeProfile]?
 
     @ObservedObject var previewStateCoordinator: PreviewStateCoordinator
 
@@ -152,7 +152,7 @@ struct WindowPreviewHoverContainer: View {
         {
             chromeProfiles = ChromeProfile.installed()
         } else {
-            chromeProfiles = []
+            chromeProfiles = nil
         }
     }
 
@@ -351,11 +351,11 @@ struct WindowPreviewHoverContainer: View {
             currentDimensionsMapForPreviews: calculatedDimensionsMap
         )
         .fadeOnEdges(axis: scrollAxis == .horizontal ? .horizontal : .vertical, fadeLength: 20, disableLeading: dynamicFadeEnabled && !scrolledFromStart)
-        .if(!chromeProfiles.isEmpty) { grid in
+        .if(chromeProfiles != nil) { grid in
             HStack(spacing: 0) {
                 grid
                 Divider().fixedSize(horizontal: false, vertical: true)
-                ChromeProfileLauncher(profiles: chromeProfiles, maxHeight: min(230, bestGuessMonitor.visibleFrame.height * 0.6))
+                ChromeProfileLauncher(profiles: chromeProfiles ?? [], maxHeight: min(230, bestGuessMonitor.visibleFrame.height * 0.6))
                     .fixedSize(horizontal: true, vertical: false)
             }
         }
@@ -1138,7 +1138,7 @@ struct WindowPreviewHoverContainer: View {
     }
 
     private func chromeProfileLabel(for index: Int) -> String? {
-        guard !chromeProfiles.isEmpty, previewStateCoordinator.windows.indices.contains(index) else { return nil }
+        guard let chromeProfiles, previewStateCoordinator.windows.indices.contains(index) else { return nil }
         let window = previewStateCoordinator.windows[index]
         guard !window.isWindowlessApp else { return nil }
         return ChromeProfile.windowLabel(title: window.windowName, profiles: chromeProfiles)

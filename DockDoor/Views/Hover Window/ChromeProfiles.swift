@@ -1,11 +1,11 @@
 import AppKit
 import SwiftUI
 
-struct ChromeProfile: Identifiable {
+struct ChromeProfile: Identifiable, Codable, Equatable {
     static let bundleID = "com.google.Chrome"
     let id: String
     let name: String
-    let accountName: String?
+    private static let savedProfilesKey = "chromeLauncherProfiles"
 
     private struct LocalState: Decodable {
         let profile: ProfileList
@@ -17,22 +17,55 @@ struct ChromeProfile: Identifiable {
 
         struct Entry: Decodable {
             let name: String
-            let gaia_given_name: String?
             let is_omitted_from_profile_list: Bool?
         }
     }
 
-    static func installed() -> [ChromeProfile] {
-        let root = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Google/Chrome", isDirectory: true)
-        guard let data = try? Data(contentsOf: root.appendingPathComponent("Local State")),
-              let list = try? JSONDecoder().decode(LocalState.self, from: data).profile else { return [] }
+    private static let catalogURL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/Google/Chrome/Local State")
 
+    static func installed() -> [ChromeProfile] {
+        let saved = UserDefaults.standard.data(forKey: savedProfilesKey)
+            .flatMap { try? JSONDecoder().decode([ChromeProfile].self, from: $0) } ?? []
+        guard let current = try? readCatalog(at: catalogURL) else { return saved }
+        if current != saved { try? save(current) }
+        return current
+    }
+
+    private static func save(_ profiles: [ChromeProfile]) throws {
+        UserDefaults.standard.set(try JSONEncoder().encode(profiles), forKey: savedProfilesKey)
+    }
+
+    @MainActor static func importCatalog() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Import Chrome profiles", comment: "Profile chooser title")
+        panel.message = String(localized: "Choose Chrome’s Local State file to refresh the profile names in DockDoor.", comment: "Profile chooser instructions")
+        panel.directoryURL = catalogURL.deletingLastPathComponent()
+        panel.nameFieldStringValue = catalogURL.lastPathComponent
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        SharedPreviewWindowCoordinator.activeInstance?.hideWindow()
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                try save(readCatalog(at: url))
+            } catch {
+                NSAlert(error: error).runModal()
+            }
+        }
+    }
+
+    private static func readCatalog(at url: URL) throws -> [ChromeProfile] {
+        let data = try Data(contentsOf: url)
+        let list = try JSONDecoder().decode(LocalState.self, from: data).profile
         let order = list.profiles_order ?? []
         return list.info_cache.compactMap { id, entry -> ChromeProfile? in
             guard !id.isEmpty, id != ".", id != "..", !id.contains("/"),
                   id != "System Profile", id != "Guest Profile", entry.is_omitted_from_profile_list != true else { return nil }
-            return ChromeProfile(id: id, name: entry.name.isEmpty ? id : entry.name, accountName: entry.gaia_given_name)
+            return ChromeProfile(id: id, name: entry.name.isEmpty ? id : entry.name)
         }.sorted { lhs, rhs in
             let left = order.firstIndex(of: lhs.id) ?? Int.max
             let right = order.firstIndex(of: rhs.id) ?? Int.max
@@ -51,8 +84,7 @@ struct ChromeProfile: Identifiable {
         if let match = profiles.first(where: { $0.name == label }) { return match.name }
         // Chrome disambiguates accounts sharing a first name as “Account (local profile)”.
         if let match = profiles.first(where: { label.hasSuffix(" (" + $0.name + ")") }) { return match.name }
-        let matches = profiles.filter { $0.accountName == label }
-        return matches.count == 1 ? matches[0].name : label
+        return label
     }
 }
 
@@ -76,9 +108,22 @@ struct ChromeProfileLauncher: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("New Chrome window", comment: "Heading for Chrome profile launch buttons")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+            HStack {
+                Text("New Chrome window", comment: "Heading for Chrome profile launch buttons")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button(action: ChromeProfile.importCatalog) {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .help(Text("Import Chrome profiles"))
+                .accessibilityLabel(Text("Import Chrome profiles"))
+            }
+            if profiles.isEmpty {
+                Button("Choose profile file…", action: ChromeProfile.importCatalog)
+                    .buttonStyle(.borderless)
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(profiles) { profile in
@@ -107,7 +152,7 @@ struct ChromeProfileLauncher: View {
                     }
                 }
             }
-            .frame(height: min(CGFloat(profiles.count * 26 - 2), maxHeight))
+            .frame(height: min(CGFloat(max(0, profiles.count * 26 - 2)), maxHeight))
             if let launchError { Text(verbatim: launchError).font(.caption).foregroundStyle(.secondary) }
         }
         .frame(width: 155)
