@@ -45,6 +45,7 @@ struct SlackWorkspace: Identifiable, Decodable {
 struct SlackWorkspaceLauncher: View {
     let workspaces: [SlackWorkspace]
     let maxHeight: CGFloat
+    @AnimationsEnabled private var showAnimations
     @State private var hoveredID: String?
     @State private var failedToOpen = false
 
@@ -54,7 +55,11 @@ struct SlackWorkspaceLauncher: View {
     }
 
     private let iconSize: CGFloat = 36
-    private let spacing: CGFloat = 10
+    private let ringWidth: CGFloat = 2
+    private let ringGap: CGFloat = 3
+    private let spacing: CGFloat = 6
+
+    private var buttonSize: CGFloat { iconSize + 2 * (ringWidth + ringGap) }
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -79,21 +84,27 @@ struct SlackWorkspaceLauncher: View {
                         }
                         .frame(width: iconSize, height: iconSize)
                         .clipShape(RoundedRectangle(cornerRadius: 7))
+                        .padding(ringWidth + ringGap)
                         .overlay {
-                            if hoveredID == workspace.id {
-                                RoundedRectangle(cornerRadius: 7).strokeBorder(.primary, lineWidth: 2)
-                            }
+                            RoundedRectangle(cornerRadius: 7 + ringWidth + ringGap)
+                                .strokeBorder(.white, lineWidth: ringWidth)
+                                .opacity(hoveredID == workspace.id ? 1 : 0)
+                                .animation(showAnimations ? .easeOut(duration: 0.12) : nil, value: hoveredID == workspace.id)
+                                .allowsHitTesting(false)
                         }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help(Text(verbatim: workspace.name))
                     .accessibilityLabel(Text(verbatim: workspace.name))
-                    .onHover { hovered in hoveredID = hovered ? workspace.id : nil }
+                    .onHover { hovered in
+                        if hovered { hoveredID = workspace.id }
+                        else if hoveredID == workspace.id { hoveredID = nil }
+                    }
                 }
             }
         }
-        .frame(width: iconSize, height: min(maxHeight, CGFloat(workspaces.count) * (iconSize + spacing) - spacing))
+        .frame(width: buttonSize, height: min(maxHeight, CGFloat(workspaces.count) * (buttonSize + spacing) - spacing))
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .alert(String(localized: "Couldn’t open Slack", comment: "Workspace launch error"), isPresented: $failedToOpen) {
